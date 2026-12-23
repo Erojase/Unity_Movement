@@ -5,13 +5,13 @@ using UnityEngine;
 public class TPGate : MonoBehaviour
 {
     public Vector3 Teleport = new Vector3(0,0,0);
-    public Quaternion facingExit = Quaternion.identity;
+    public float exitYaw = 0f;
 
     [Space]
     [Space]
     [Space]
     public bool canTP = true;
-    private int cooldown = 2;
+    public float cooldown = 2f;
 
     private void OnTriggerEnter(Collider other)
     {
@@ -20,7 +20,7 @@ public class TPGate : MonoBehaviour
             GameObject player = other.gameObject;
             CharacterController controller = player.GetComponent<CharacterController>();
             controller.enabled = false;
-            player.transform.rotation = facingExit;
+            player.transform.rotation = Quaternion.Euler(0f, exitYaw, 0f);
             player.transform.position = Teleport;
             controller.enabled = true;
             StartCoroutine(wait());
