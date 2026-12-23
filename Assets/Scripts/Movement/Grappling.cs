@@ -1,120 +1,108 @@
-using System.Collections;
-using System.Collections.Generic;
 using UnityEngine;
 
 public class Grappling : MonoBehaviour
 {
+    public float range = 30f;
 
-    private RaycastHit hit;
+    private const float MARKER_SIZE = 0.5f;
+    private const float ROPE_WIDTH = 0.1f;
+
     private GameObject End;
-
-    private GameObject player;
-    private CharacterController controller;
-    private Rigidbody playerRb;
-
-    private GameObject currHit;
+    private PlayerMov player;
     private LineRenderer lineRenderer;
-    private SpringJoint joint;
+    private Vector3 anchor;
+    private bool attached;
 
-    // Start is called before the first frame update
-    void Start()
+    void Awake()
     {
-        player = GameObject.Find("Player");
+        player = GetComponentInParent<PlayerMov>();
+
         End = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        controller = player.GetComponent<CharacterController>();
-        playerRb = player.GetComponent<Rigidbody>();
-
+        End.SetActive(false);
         Destroy(End.GetComponent<Collider>());
-
-        End.transform.localScale = new Vector3(0.5F, 0.5F, 0.5F);
-
-        Material maerial = Resources.Load("GrapplePoint") as Material;
-        Debug.Log(maerial.ToString());
-        End.GetComponent<Renderer>().material = maerial;
-    }
-
-    // Update is called once per frame
-    void Update()
-    {
-        if (Physics.Raycast(transform.position, transform.forward, out hit, 30))
-        {
-            End.transform.position = hit.point;
-            End.SetActive(true);
-        }
-        else
-        {
-            End.SetActive(false);
-        }
-
-        if (Input.GetMouseButtonDown(1))
-        {
-            StartGrapple();
-        }
-        if (Input.GetMouseButtonUp(1))
-        {
-            StopGrapple();
-        }
-
-        if (lineRenderer != null && currHit != null)
-        {
-            lineRenderer.SetPosition(0, player.transform.position);
-            lineRenderer.SetPosition(1, currHit.transform.position);
-        }
-
-        // WASD steering while swinging
-        if (joint != null)
-        {
-            Vector3 input = new Vector3(Input.GetAxis("Horizontal"), 0, Input.GetAxis("Vertical"));
-            playerRb.AddForce(player.transform.TransformDirection(input) * 500f, ForceMode.Force);
-        }
-    }
-
-    private void StartGrapple()
-    {
-        if (hit.transform == null) return;
-
-        currHit = hit.transform.gameObject;
-        controller.enabled = false;
+        End.transform.localScale = Vector3.one * MARKER_SIZE;
 
         lineRenderer = gameObject.GetComponent<LineRenderer>();
         if (lineRenderer == null) lineRenderer = gameObject.AddComponent<LineRenderer>();
         lineRenderer.startColor = Color.red;
         lineRenderer.endColor = Color.red;
-        lineRenderer.startWidth = 0.1f;
-        lineRenderer.endWidth = 0.1f;
-        lineRenderer.SetPosition(0, player.transform.position);
-        lineRenderer.SetPosition(1, hit.point);
+        lineRenderer.startWidth = ROPE_WIDTH;
+        lineRenderer.endWidth = ROPE_WIDTH;
+        lineRenderer.enabled = false;
 
-        Rigidbody rb = currHit.GetComponent<Rigidbody>();
-        if (rb == null) rb = currHit.AddComponent<Rigidbody>();
-        rb.isKinematic = true;
-
-        joint = currHit.AddComponent<SpringJoint>();
-        joint.autoConfigureConnectedAnchor = false;
-        joint.connectedBody = playerRb;
-
-        float distanceFromPoint = Vector3.Distance(player.transform.position, hit.point);
-
-        joint.maxDistance = distanceFromPoint * 0.8f;
-        joint.minDistance = distanceFromPoint * 0.25f;
-
-        joint.spring = 10f;
-        joint.damper = 0.2f;
-        joint.massScale = 1f;
+        Material material = Resources.Load<Material>("GrapplePoint");
+        if (material != null)
+        {
+            End.GetComponent<Renderer>().sharedMaterial = material;
+            lineRenderer.sharedMaterial = material;
+        }
     }
 
-    private void StopGrapple()
+    // Update is called once per frame
+    void Update()
     {
-        if (lineRenderer != null)
+        bool aiming = Aim(out RaycastHit hit);
+        End.SetActive(aiming);
+        if (aiming) End.transform.position = hit.point;
+
+        if (Input.GetMouseButtonDown(1)) TryAttach();
+        if (Input.GetMouseButtonUp(1)) Release();
+    }
+
+    void LateUpdate()
+    {
+        if (attached) DrawRope();
+    }
+
+    void OnDisable()
+    {
+        Release();
+    }
+
+    void OnDestroy()
+    {
+        if (End != null) Destroy(End);
+    }
+
+    public bool TryAttach()
+    {
+        if (!Aim(out RaycastHit hit)) return false;
+
+        anchor = hit.point;
+        attached = true;
+        player.StartGrapple(anchor);
+        lineRenderer.enabled = true;
+        DrawRope();
+        return true;
+    }
+
+    public void Release()
+    {
+        if (!attached) return;
+
+        attached = false;
+        if (lineRenderer != null) lineRenderer.enabled = false;
+        if (player != null) player.StopGrapple();
+    }
+
+    private void DrawRope()
+    {
+        lineRenderer.SetPosition(0, player.transform.position);
+        lineRenderer.SetPosition(1, anchor);
+    }
+
+    // nearest solid hit that is not part of the player
+    private bool Aim(out RaycastHit nearest)
+    {
+        nearest = default;
+        float best = float.PositiveInfinity;
+        foreach (RaycastHit hit in Physics.RaycastAll(transform.position, transform.forward, range,
+                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
         {
-            Destroy(lineRenderer);
-            lineRenderer = null;
+            if (hit.distance >= best || hit.collider.transform.IsChildOf(player.transform)) continue;
+            best = hit.distance;
+            nearest = hit;
         }
-        if (joint != null)
-        {
-            Destroy(joint);
-            joint = null;
-        }
-        controller.enabled = true;
+        return best < float.PositiveInfinity;
     }
 }
