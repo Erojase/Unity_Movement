@@ -31,18 +31,29 @@ public class Slash : MonoBehaviour
 
     private void Animate()
     {
-        if (Input.GetMouseButton(1))
+        if (Input.GetMouseButtonDown(0))
         {
             originPos = Katana.transform.position;
             originRot = Katana.transform.rotation;
             animator.enabled = true;
             StartCoroutine(wait());
-            
+
         }
     }
 
     IEnumerator wait()
     {
+        // detect hits at swing start
+        Collider[] hits = Physics.OverlapSphere(Katana.transform.position, 1.5f);
+        foreach (var col in hits)
+        {
+            if (col.gameObject == Katana || col.gameObject == this.gameObject) continue;
+            Rigidbody rb = col.GetComponent<Rigidbody>();
+            if (rb != null)
+            {
+                rb.AddForce(Camera.main.transform.forward * 500f, ForceMode.Impulse);
+            }
+        }
         yield return new WaitForSeconds(0.6F);
         animator.enabled = false;
         Debug.Log("Going to " + originPos);

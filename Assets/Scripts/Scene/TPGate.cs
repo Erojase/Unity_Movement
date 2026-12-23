@@ -5,7 +5,7 @@ using UnityEngine;
 public class TPGate : MonoBehaviour
 {
     public Vector3 Teleport = new Vector3(0,0,0);
-    public Quaternion facingExit = new Quaternion();
+    public Quaternion facingExit = Quaternion.identity;
 
     [Space]
     [Space]
@@ -15,7 +15,7 @@ public class TPGate : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (canTP)
+        if (canTP && other.CompareTag("Player"))
         {
             GameObject player = other.gameObject;
             CharacterController controller = player.GetComponent<CharacterController>();

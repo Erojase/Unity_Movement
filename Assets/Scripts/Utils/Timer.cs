@@ -20,7 +20,7 @@ public class Timer : MonoBehaviour
         if (is_runner)
         {
             timer = GameObject.Find("Tiempo");
-        }   
+        }
     }
 
     // Update is called once per frame
@@ -64,7 +64,7 @@ public class Timer : MonoBehaviour
         {
             strMin = "" + minute;
         }
-        text.text = strMin + ":" + strSec + ":" + millisecond;
+        text.text = strMin + ":" + strSec + ":" + ((int)millisecond).ToString("D2");
 
         if (transform.position.y < -4)
         {
@@ -81,9 +81,12 @@ public class Timer : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
-        if (other.gameObject.name == "finish")
+        if (other.gameObject.CompareTag("finish"))
         {
             is_runner = false;
+            float elapsed = minute * 60f + second + millisecond / 100f;
+            float best = PlayerPrefs.GetFloat("bestTime", float.MaxValue);
+            if (elapsed < best) PlayerPrefs.SetFloat("bestTime", elapsed);
         }
     }
 }
