@@ -13,6 +13,11 @@ public class Timer : MonoBehaviour
     // Start is called before the first frame update
     void Start()
     {
+        if (label == null)
+        {
+            GameObject found = GameObject.Find("Tiempo");
+            if (found != null) label = found.GetComponent<Text>();
+        }
         if (label == null) Debug.LogError("Timer: label is not assigned.");
     }
 

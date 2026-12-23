@@ -23,6 +23,8 @@ public class Slash : MonoBehaviour
             if (found != null) katana = found.transform;
         }
         if (katana != null) animator = katana.GetComponent<Animator>();
+        // Otherwise the looping clip plays before the first swing.
+        if (animator != null && !swinging) animator.enabled = false;
     }
 
     // Update is called once per frame
@@ -75,7 +77,7 @@ public class Slash : MonoBehaviour
 
         foreach (var col in Physics.OverlapSphere(katana.position, hitRadius))
         {
-            if (col.transform.root == transform.root) continue;
+            if (col.transform.IsChildOf(transform) || col.transform.IsChildOf(katana)) continue;
             Rigidbody rb = col.attachedRigidbody;
             if (rb != null && hitBodies.Add(rb))
             {

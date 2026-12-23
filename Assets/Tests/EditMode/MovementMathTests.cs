@@ -20,6 +20,14 @@ public class MovementMathTests
     }
 
     [Test]
+    public void Accelerate_OpposingInputBrakes()
+    {
+        Vector3 result = MovementMath.Accelerate(Vector3.forward * 45f, Vector3.back, 30f, 150f, 0.1f);
+
+        Assert.AreEqual(30f, result.z, 0.001f);
+    }
+
+    [Test]
     public void Decelerate_NeverBelowTarget()
     {
         Vector3 result = MovementMath.Decelerate(Vector3.forward * 31f, 30f, 120f, 0.1f);
@@ -44,6 +52,17 @@ public class MovementMathTests
 
         Assert.AreEqual(7f, result.x, 0.001f);
         Assert.AreEqual(0f, result.y, 0.001f);
+        Assert.AreEqual(0f, result.z, 0.001f);
+    }
+
+    [Test]
+    public void Rope_InsideLengthOnlyPulls()
+    {
+        // moving away from the anchor with slack left: outward speed is kept
+        Vector3 result = MovementMath.Rope(new Vector3(7f, -5f, 0f), Vector3.up * 5f, 10f, 20f, 0.1f);
+
+        Assert.AreEqual(7f, result.x, 0.001f);
+        Assert.AreEqual(-3f, result.y, 0.001f);
         Assert.AreEqual(0f, result.z, 0.001f);
     }
 

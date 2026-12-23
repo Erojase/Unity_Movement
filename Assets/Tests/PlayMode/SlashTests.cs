@@ -26,7 +26,7 @@ public class SlashTests
     [TearDown]
     public void TearDown()
     {
-        Object.DestroyImmediate(player);
+        if (player != null) Object.DestroyImmediate(player);
         if (target != null) Object.DestroyImmediate(target);
     }
 
@@ -79,5 +79,35 @@ public class SlashTests
 
         // mass 1: one impulse of 5 gives 5 m/s; repeated hits would add up.
         Assert.That(body.linearVelocity.magnitude, Is.EqualTo(5f).Within(0.01f));
+    }
+
+    [UnityTest]
+    public IEnumerator Swing_SkipsPlayerChildren_NotSiblings()
+    {
+        GameObject container = new GameObject("container");
+        player.transform.SetParent(container.transform);
+        Rigidbody own = SpawnBody(player.transform);
+        Rigidbody sibling = SpawnBody(container.transform);
+        target = container; // destroyed in TearDown
+        slash.hitImpulse = 5f;
+        yield return new WaitForFixedUpdate();
+
+        slash.Swing();
+        yield return new WaitForSeconds(0.3f);
+        yield return new WaitForFixedUpdate();
+
+        Assert.That(own.linearVelocity.magnitude, Is.LessThan(0.01f));
+        Assert.That(sibling.linearVelocity.magnitude, Is.GreaterThan(1f));
+    }
+
+    private static Rigidbody SpawnBody(Transform parent)
+    {
+        GameObject go = new GameObject("body");
+        go.transform.SetParent(parent);
+        go.transform.position = new Vector3(0f, 0f, 1f);
+        go.AddComponent<SphereCollider>().isTrigger = true; // triggers: no push-apart between the bodies
+        Rigidbody body = go.AddComponent<Rigidbody>();
+        body.useGravity = false;
+        return body;
     }
 }

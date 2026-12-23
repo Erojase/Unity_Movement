@@ -75,6 +75,19 @@ public class GateTimerTests
     }
 
     [UnityTest]
+    public IEnumerator SlowerFinish_KeepsOldBestTime()
+    {
+        PlayerPrefs.SetFloat(BEST, 0.01f); // TearDown restores the real value
+        Timer timer = SpawnTimer();
+        yield return new WaitForSeconds(0.1f);
+
+        Finish(timer);
+
+        Assert.Greater(timer.Elapsed, 0.01f);
+        Assert.AreEqual(0.01f, PlayerPrefs.GetFloat(BEST));
+    }
+
+    [UnityTest]
     public IEnumerator ResetRun_RestartsFinishedTimer()
     {
         Timer timer = SpawnTimer();
