@@ -1,63 +1,110 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
-using Unity.VisualScripting;
 using UnityEngine;
 
 public class Slash : MonoBehaviour
 {
-    private GameObject Katana;
-    private Animator animator;
-    private Animation slash;
+    public Transform katana;
+    public float swingDuration = 0.6f;
+    public float hitRadius = 1.5f;
+    public float hitImpulse = 15f;
 
-    public Vector3 originPos;
+    private Animator animator;
+    private Vector3 originPos;
     private Quaternion originRot;
+    private bool swinging;
+    private bool cursorWasLocked;
+    private readonly HashSet<Rigidbody> hitBodies = new HashSet<Rigidbody>();
 
     void Start()
     {
-        Katana = GameObject.Find("katana");
-        animator = Katana.GetComponent<Animator>();
-        slash = Katana.GetComponent<Animation>();
-
-        originPos = Katana.transform.position;
-        originRot = Katana.transform.rotation;
+        if (katana == null)
+        {
+            GameObject found = GameObject.Find("katana");
+            if (found != null) katana = found.transform;
+        }
+        if (katana != null) animator = katana.GetComponent<Animator>();
+        // Otherwise the looping clip plays before the first swing.
+        if (animator != null && !swinging) animator.enabled = false;
     }
 
     // Update is called once per frame
     void Update()
     {
-        Animate();
-    }
-
-    private void Animate()
-    {
-        if (Input.GetMouseButtonDown(0))
+        if (!PauseMenu.IsOpen && Settings.Down(GameAction.Attack))
         {
-            originPos = Katana.transform.position;
-            originRot = Katana.transform.rotation;
-            animator.enabled = true;
-            StartCoroutine(wait());
-
+            Click();
         }
     }
 
-    IEnumerator wait()
+    void LateUpdate()
     {
-        // detect hits at swing start
-        Collider[] hits = Physics.OverlapSphere(Katana.transform.position, 1.5f);
-        foreach (var col in hits)
+        // for the next frame: PlayerMov can lock the cursor before or after this Update
+        cursorWasLocked = Cursor.lockState == CursorLockMode.Locked;
+    }
+
+    // A click with a free cursor only locks it.
+    public void Click()
+    {
+        if (cursorWasLocked) Swing();
+    }
+
+    void OnDisable()
+    {
+        // Disabling stops the coroutine, so finish the swing here.
+        if (swinging) EndSwing();
+    }
+
+    public void Swing()
+    {
+        if (swinging || katana == null) return;
+        swinging = true;
+        hitBodies.Clear();
+
+        // Local pose, so the katana follows the player while swinging.
+        originPos = katana.localPosition;
+        originRot = katana.localRotation;
+
+        if (animator != null)
         {
-            if (col.gameObject == Katana || col.gameObject == this.gameObject) continue;
-            Rigidbody rb = col.GetComponent<Rigidbody>();
-            if (rb != null)
+            animator.enabled = true;
+            animator.Play(0, 0, 0f);
+        }
+        StartCoroutine(SwingRoutine());
+    }
+
+    private IEnumerator SwingRoutine()
+    {
+        for (float elapsed = 0f; elapsed < swingDuration; elapsed += Time.deltaTime)
+        {
+            DetectHits();
+            yield return null;
+        }
+        EndSwing();
+    }
+
+    private void DetectHits()
+    {
+        Camera cam = Camera.main;
+        Vector3 direction = cam != null ? cam.transform.forward : transform.forward;
+
+        foreach (var col in Physics.OverlapSphere(katana.position, hitRadius))
+        {
+            if (col.transform.IsChildOf(transform) || col.transform.IsChildOf(katana)) continue;
+            Rigidbody rb = col.attachedRigidbody;
+            if (rb != null && hitBodies.Add(rb))
             {
-                rb.AddForce(Camera.main.transform.forward * 500f, ForceMode.Impulse);
+                rb.AddForce(direction * hitImpulse, ForceMode.Impulse);
             }
         }
-        yield return new WaitForSeconds(0.6F);
-        animator.enabled = false;
-        Debug.Log("Going to " + originPos);
-        Katana.transform.position = originPos;
-        Katana.transform.rotation = originRot;
+    }
+
+    private void EndSwing()
+    {
+        swinging = false;
+        if (animator != null) animator.enabled = false;
+        if (katana == null) return;
+        katana.localPosition = originPos;
+        katana.localRotation = originRot;
     }
 }

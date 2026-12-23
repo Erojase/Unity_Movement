@@ -18,18 +18,21 @@ All feature work, bugfixes, and investigations get a Markdown file in `Documents
 
 | File | Role |
 |------|------|
-| `PlayerMov.cs` | CharacterController-based movement: walk, run, crouch, slide, double-jump, wall-run, coyote time, jump buffer |
-| `Grappling.cs` | SpringJoint grapple; disables CharacterController while active, re-enables on release |
+| `PlayerMov.cs` | CharacterController movement around one `velocity` vector: run, slide, crouch, air jump, wall run and jump, grapple pull, coyote time, jump buffer. `Tick(MoveInput, dt)` is the testable entry point |
+| `MovementMath.cs` | Pure acceleration, deceleration and rope functions |
+| `Grappling.cs` | Aim raycast and rope line; calls `PlayerMov.StartGrapple/StopGrapple` |
 | `Slash.cs` | Katana swing via Animator + OverlapSphere hit detection |
 | `TPGate.cs` | Trigger-based teleport with cooldown |
-| `InverseDoor.cs` | Gravity-flipping trigger; sets `PlayerMov.gravity` and rotates the player |
+| `InverseDoor.cs` | Up/Down gravity-flipping trigger; sets `PlayerMov.gravity` and rotates the player |
 | `Timer.cs` | MM:SS:ms HUD timer, stops on `finish` tag, saves best time to PlayerPrefs |
 
 ### Critical subsystem notes
 
-- **CharacterController vs Rigidbody**: `Grappling.cs` currently disables CharacterController and forces physics via Rigidbody. This is a known tension point. Any grapple rewrite must keep one authoritative physics source — do not let both run simultaneously.
-- **Gravity**: `PlayerMov.gravity` is a plain float applied manually (`moveDirection.y -= gravity * Time.deltaTime`). `InverseDoor` mutates it directly to flip gravity. Sidewall walking (Left/Right) sets it to 0 — noted as a shortcut that needs X-axis gravity support to feel correct.
-- **Wall run**: Detected by tag collision (`wall_x` / `wall_z`). Two separate axes because CharacterController collision normals aren't used — the tag encodes the axis.
+- **Physics authority**: the CharacterController only. Do not add a Rigidbody or a second collider to the player.
+- **Gravity**: `PlayerMov.gravity` is a float; negative means up. Sideways (Left/Right) gravity is not supported because the CharacterController is always world-vertical.
+- **Wall run**: side casts that accept the `wall_x` / `wall_z` tags; the hit normal gives the direction.
+- **Scenes**: 8 scenes in `Assets/Scenes`. Only `SandBox` and `SpeedTest` use `Player.prefab`; the rest hold their own player copy, so player changes must be applied to each.
+- **Tests**: `Assets/Tests/EditMode` and `PlayMode`; asmdef `Game` covers `Assets/Scripts`.
 
 ### Tags (hardcoded in scripts — audit all scripts before renaming)
 
@@ -54,3 +57,18 @@ All feature work, bugfixes, and investigations get a Markdown file in `Documents
 ### Documentation
 
 Every PR-equivalent task (feature, bugfix, investigation) gets `Documents/YYYY-MM-DD-<slug>.md`. Minimum sections: **What**, **Why**, **Changes**, **Known limits**.
+
+## Git naming
+
+### Branches
+
+`<type>/<slug>`, for example `feat/pause-menu` or `fix/gameplay-review`.
+
+- `type`: `feat`, `fix`, `refactor`, `test`, `docs` or `chore`.
+- `slug`: lowercase kebab-case, 2 to 5 words, naming the change. No author or tool names.
+- `main` and `develop` are the only branches without a type.
+- Rename a generated branch name (such as a worktree default) before the first push.
+
+### Commits
+
+`<type>: <summary>`, with the same types, imperative mood, lowercase, no final period.

@@ -3,15 +3,16 @@ using Newtonsoft.Json;
 using System.Net.Http;
 using System.Threading.Tasks;
 using System;
+using UnityEngine;
 
 public class DBConnector
 {
 
     private readonly string apiUrl;
 
-    public DBConnector()
+    public DBConnector(string apiUrl)
     {
-        apiUrl = AbstergoMenu.DBOptions.dbUrl;
+        this.apiUrl = apiUrl;
     }
 
     public async Task<T> Get<T>(string endpoint)
@@ -27,7 +28,8 @@ public class DBConnector
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error: {ex.Message}");
+            // Type only: ex.Message can contain the database URL.
+            Debug.LogError($"DB GET {endpoint} failed: {ex.GetType().Name}");
             return default(T);
         }
     }
@@ -45,7 +47,7 @@ public class DBConnector
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error: {ex.Message}");
+            Debug.LogError($"DB POST {endpoint} failed: {ex.GetType().Name}");
             return false;
         }
     }

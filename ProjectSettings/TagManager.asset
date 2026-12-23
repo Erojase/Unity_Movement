@@ -9,6 +9,7 @@ TagManager:
   - wall_z
   - Inverse_door
   - inverse_floor
+  - finish
   layers:
   - Default
   - TransparentFX
