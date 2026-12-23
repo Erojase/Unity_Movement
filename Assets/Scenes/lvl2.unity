@@ -382,26 +382,26 @@ MonoBehaviour:
   slideBoost: 45
   maxSpeed: 60
   groundAccel: 150
-  airAccel: 40
+  airAccel: 80
   stopDecel: 120
   overspeedDecel: 20
   slideDecel: 15
   slideBoostCooldown: 1.5
   groundStickRatio: 1
-  jumpSpeed: 10
-  gravity: 20
+  jumpSpeed: 13.2
+  gravity: 35
   jumpCutGravityScale: 2
   coyoteTime: 0.1
   jumpBuffer: 0.1
-  wallRunGravityScale: 0.25
-  wallJumpUp: 10
+  wallRunGravityScale: 0.15
+  wallJumpUp: 13.2
   wallJumpAway: 12
   wallCheckDistance: 0.3
   wallRunMaxFallSpeed: 5
   wallRunFallDecel: 60
   cameraTilt: 10
   cameraTiltSpeed: 60
-  grapplePull: 40
+  grapplePull: 55
   grappleReelSpeed: 10
   grappleTension: 150
   invertedRespawnY: 200

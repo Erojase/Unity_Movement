@@ -49,10 +49,11 @@ public class InverseDoorTests
     {
         PlayerMov player = SpawnPlayer();
         player.velocity = new Vector3(7f, 0f, -5f);
+        player.gravity = 30f; // a door flips the current strength
 
         PassThrough(InverseDoor.Iinversion.Up, player);
 
-        Assert.AreEqual(-20f, player.gravity);
+        Assert.AreEqual(-30f, player.gravity);
         Assert.AreEqual(7f, player.velocity.x);
         Assert.AreEqual(-5f, player.velocity.z);
         AssertPose(new Vector3(3f, 21f, 4f), Quaternion.Euler(0f, 90f, 180f), player);
@@ -80,11 +81,12 @@ public class InverseDoorTests
     public void DownDoor_RestoresGravity()
     {
         PlayerMov player = SpawnPlayer();
+        float baseGravity = player.gravity;
         PassThrough(InverseDoor.Iinversion.Up, player);
 
         PassThrough(InverseDoor.Iinversion.Down, player);
 
-        Assert.AreEqual(20f, player.gravity);
+        Assert.AreEqual(baseGravity, player.gravity);
         AssertPose(new Vector3(3f, 11f, 4f), Quaternion.Euler(0f, 90f, 0f), player);
     }
 }

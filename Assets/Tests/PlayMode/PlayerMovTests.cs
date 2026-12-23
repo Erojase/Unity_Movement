@@ -251,6 +251,7 @@ public class PlayerMovTests
     [Test]
     public void Respawn_ClearsAllState()
     {
+        float baseGravity = player.gravity;
         Floor();
         Vector3 standScale = player.transform.localScale;
         Land();
@@ -266,7 +267,7 @@ public class PlayerMovTests
 
         Assert.AreEqual(player.SpawnPoint, player.transform.position);
         Assert.AreEqual(Vector3.zero, player.velocity);
-        Assert.AreEqual(20f, player.gravity);
+        Assert.AreEqual(baseGravity, player.gravity);
         Assert.AreEqual(standScale, player.transform.localScale);
         Assert.Less(Quaternion.Angle(Quaternion.Euler(0f, 90f, 0f), player.transform.rotation), 0.1f);
         Assert.IsFalse(player.IsGrounded || player.IsSliding || player.IsWallRunning);
@@ -274,7 +275,7 @@ public class PlayerMovTests
 
         Ticks(5);
         Assert.AreEqual(0f, FlatSpeed(), 0.001f);
-        Assert.AreEqual(-20f * DT * 5, player.velocity.y, 0.01f, "Only gravity may act: the rope must be gone");
+        Assert.AreEqual(-player.gravity * DT * 5, player.velocity.y, 0.01f, "Only gravity may act: the rope must be gone");
     }
 
     // surface passes through (0, 50, 0); a positive pitch goes down towards +z
@@ -496,6 +497,7 @@ public class PlayerMovTests
     [Test]
     public void InvertedGravity_RespawnsAboveKillHeight()
     {
+        float baseGravity = player.gravity;
         player.SpawnPoint = new Vector3(5f, 60f, 5f);
         Vector3 high = new Vector3(0f, player.invertedRespawnY + 1f, 0f);
 
@@ -506,7 +508,7 @@ public class PlayerMovTests
         player.gravity = -20f;
         Ticks(1);
         Assert.AreEqual(player.SpawnPoint, player.transform.position);
-        Assert.AreEqual(20f, player.gravity);
+        Assert.AreEqual(baseGravity, player.gravity);
     }
 
     [TestCase(30f)]
@@ -600,9 +602,54 @@ public class PlayerMovTests
         Assert.IsTrue(player.IsWallRunning);
 
         player.SendMessage("ApplyCamera", DT);
-        Assert.AreEqual(player.cameraTiltSpeed * DT, Mathf.Abs(Mathf.DeltaAngle(0f, cam.localEulerAngles.z)), 0.01f);
+        Assert.Less(Mathf.Abs(Mathf.DeltaAngle(0f, cam.localEulerAngles.z)), 1f, "The tilt must ease in");
 
-        for (int i = 0; i < 50; i++) player.SendMessage("ApplyCamera", DT);
-        Assert.AreEqual(player.cameraTilt, Mathf.Abs(Mathf.DeltaAngle(0f, cam.localEulerAngles.z)), 0.01f);
+        for (int i = 0; i < 100; i++) player.SendMessage("ApplyCamera", DT);
+        Assert.AreEqual(player.cameraTilt, Mathf.Abs(Mathf.DeltaAngle(0f, cam.localEulerAngles.z)), 0.05f);
+    }
+
+    [Test]
+    public void HeadOnWall_StopsSpeedIntoWall()
+    {
+        Box(new Vector3(0f, 50f, 2f), new Vector3(10f, 40f, 1f));
+        Place(new Vector3(0f, 50f, 0f), new Vector3(0f, 0f, 30f));
+
+        Ticks(6);
+
+        Assert.Less(player.velocity.z, 1f);
+    }
+
+    [Test]
+    public void AirSteering_TurnsWithoutAddingSpeed()
+    {
+        Place(new Vector3(0f, 150f, 0f), new Vector3(0f, 0f, 30f));
+
+        Ticks(30, new MoveInput { move = Vector2.right, runHeld = true });
+
+        Assert.AreEqual(30f, FlatSpeed(), 0.1f);
+        Assert.Greater(player.velocity.x, 20f);
+    }
+
+    [Test]
+    public void Crouch_CameraEasesDown()
+    {
+        GameObject go = new GameObject("PlayerMovTest", typeof(CharacterController));
+        spawned.Add(go);
+        go.transform.position = new Vector3(20f, 1.2f, 0f);
+        Transform cam = new GameObject("Cam", typeof(Camera)).transform;
+        cam.SetParent(go.transform, false);
+        cam.localPosition = new Vector3(0f, 0.5f, 0f);
+        player = go.AddComponent<PlayerMov>();
+        player.enabled = false;
+        Floor();
+        Land();
+        float standing = cam.position.y;
+
+        Ticks(1, new MoveInput { crouchHeld = true });
+        player.SendMessage("ApplyCamera", DT);
+        Assert.AreEqual(standing, cam.position.y, 0.3f, "The view must not snap down");
+
+        for (int i = 0; i < 100; i++) player.SendMessage("ApplyCamera", DT);
+        Assert.AreEqual(go.transform.TransformPoint(0f, 0.5f, 0f).y, cam.position.y, 0.01f);
     }
 }

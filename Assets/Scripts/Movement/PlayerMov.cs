@@ -21,7 +21,7 @@ public class PlayerMov : MonoBehaviour
 
     [Header("Acceleration")]
     public float groundAccel = 150f;
-    public float airAccel = 40f;
+    public float airAccel = 80f;
     public float stopDecel = 120f;
     public float overspeedDecel = 20f;
     public float slideDecel = 15f;
@@ -31,26 +31,28 @@ public class PlayerMov : MonoBehaviour
     public float groundStickRatio = 1f;
 
     [Header("Jump")]
-    public float jumpSpeed = 10f;
-    public float gravity = 20f;
+    public float jumpSpeed = 13.2f;
+    public float gravity = 35f;
     public float jumpCutGravityScale = 2f;
     public float coyoteTime = 0.1f;
     public float jumpBuffer = 0.1f;
 
     [Header("Wall")]
-    public float wallRunGravityScale = 0.25f;
-    public float wallJumpUp = 10f;
+    public float wallRunGravityScale = 0.15f;
+    public float wallJumpUp = 13.2f;
     public float wallJumpAway = 12f;
     public float wallCheckDistance = 0.3f;
     public float wallRunMaxFallSpeed = 5f;
     // how fast a wall run brakes a fall that is above wallRunMaxFallSpeed
     public float wallRunFallDecel = 60f;
     public float cameraTilt = 10f;
-    // degrees per second
-    public float cameraTiltSpeed = 60f;
+    // seconds the camera takes to ease into a tilt
+    public float cameraTiltSmoothTime = 0.15f;
+    // seconds the camera takes to follow a crouch or stand
+    public float crouchSmoothTime = 0.08f;
 
     [Header("Grapple")]
-    public float grapplePull = 40f;
+    public float grapplePull = 55f;
     public float grappleReelSpeed = 10f;
     // how fast a taut rope brakes outward speed; the rope stretches until it is gone
     public float grappleTension = 150f;
@@ -101,6 +103,10 @@ public class PlayerMov : MonoBehaviour
     private float jumpBufferTimer = 0f;
     private float slideBoostTimer = 0f;
     private float tilt = 0f;
+    private float tiltVelocity = 0f;
+    private Vector3 cameraHome;
+    private float eyeOffset = 0f;
+    private float eyeVelocity = 0f;
     private Vector3 wallNormal;
     private Collider wall;
     private Collider lastJumpedWall;
@@ -126,6 +132,7 @@ public class PlayerMov : MonoBehaviour
         {
             cam = childCamera.transform;
             m_cameraYaw = cam.localEulerAngles.y;
+            cameraHome = cam.localPosition;
         }
 
         standScale = transform.localScale;
@@ -273,6 +280,8 @@ public class PlayerMov : MonoBehaviour
         jumpBufferTimer = 0f;
         slideBoostTimer = 0f;
         lastJumpedWall = null;
+        eyeOffset = 0f;
+        eyeVelocity = 0f;
 
         controller.enabled = false;
         transform.localScale = standScale;
@@ -304,7 +313,9 @@ public class PlayerMov : MonoBehaviour
         if (!IsGrounded || grappling)
         {
             IsSliding = false;
-            return MovementMath.Accelerate(flat, wishDir, wishSpeed, airAccel, dt);
+            // steering turns the velocity; it never adds speed above the run speed
+            float limit = Mathf.Max(flat.magnitude, wishSpeed);
+            return Vector3.ClampMagnitude(MovementMath.Accelerate(flat, wishDir, wishSpeed, airAccel, dt), limit);
         }
 
         float speed = flat.magnitude;
@@ -403,11 +414,14 @@ public class PlayerMov : MonoBehaviour
         if (!held && !CanStand(up, out offset)) return false;
 
         crouched = held;
+        Vector3 eye = cam != null ? cam.position : Vector3.zero;
         // the scale changes around the center, so move the center to keep the feet in place
         float shift = controller.height * standScale.y * (1f - CROUCH_SCALE) * 0.5f;
         transform.localScale = held ? standScale * CROUCH_SCALE : standScale;
         transform.position += up * (held ? -shift : shift) + offset;
         Physics.SyncTransforms();
+        // keep the view where it was; ApplyCamera eases it to the new height
+        if (cam != null) eyeOffset += Vector3.Dot(eye - cam.position, up);
         return held;
     }
 
@@ -470,7 +484,10 @@ public class PlayerMov : MonoBehaviour
         // lean away from the wall
         float target = 0f;
         if (IsWallRunning) target = Vector3.Dot(wallNormal, cam.right) < 0f ? cameraTilt : -cameraTilt;
-        tilt = Mathf.MoveTowards(tilt, target, cameraTiltSpeed * dt);
+        tilt = Mathf.SmoothDamp(tilt, target, ref tiltVelocity, cameraTiltSmoothTime, Mathf.Infinity, dt);
+        eyeOffset = Mathf.SmoothDamp(eyeOffset, 0f, ref eyeVelocity, crouchSmoothTime, Mathf.Infinity, dt);
+        cam.localPosition = cameraHome;
+        cam.position += Up * eyeOffset;
         cam.localRotation = Quaternion.Euler(m_cameraX, m_cameraYaw, tilt);
     }
 }
