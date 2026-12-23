@@ -160,7 +160,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 21899946}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: a7680a8774515fa47914d0a675489d1d, type: 3}
   m_Name: 
@@ -3546,6 +3546,8 @@ MonoBehaviour:
   stopDecel: 120
   overspeedDecel: 20
   slideDecel: 15
+  slideBoostCooldown: 1.5
+  groundStickRatio: 1
   jumpSpeed: 10
   gravity: 20
   jumpCutGravityScale: 2
@@ -3555,8 +3557,14 @@ MonoBehaviour:
   wallJumpUp: 10
   wallJumpAway: 12
   wallCheckDistance: 0.3
+  wallRunMaxFallSpeed: 5
+  wallRunFallDecel: 60
   cameraTilt: 10
+  cameraTiltSpeed: 60
   grapplePull: 40
+  grappleReelSpeed: 10
+  grappleTension: 150
+  invertedRespawnY: 200
   velocity: {x: 0, y: 0, z: 0}
 --- !u!143 &1770322309
 CharacterController:

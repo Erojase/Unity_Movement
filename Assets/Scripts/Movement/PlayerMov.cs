@@ -25,6 +25,10 @@ public class PlayerMov : MonoBehaviour
     public float stopDecel = 120f;
     public float overspeedDecel = 20f;
     public float slideDecel = 15f;
+    // a crouch press inside this time after a boost slides at the current speed
+    public float slideBoostCooldown = 1.5f;
+    // downward stick per unit of flat speed: 1 follows slopes down to 45 degrees
+    public float groundStickRatio = 1f;
 
     [Header("Jump")]
     public float jumpSpeed = 10f;
@@ -38,10 +42,22 @@ public class PlayerMov : MonoBehaviour
     public float wallJumpUp = 10f;
     public float wallJumpAway = 12f;
     public float wallCheckDistance = 0.3f;
+    public float wallRunMaxFallSpeed = 5f;
+    // how fast a wall run brakes a fall that is above wallRunMaxFallSpeed
+    public float wallRunFallDecel = 60f;
     public float cameraTilt = 10f;
+    // degrees per second
+    public float cameraTiltSpeed = 60f;
 
     [Header("Grapple")]
     public float grapplePull = 40f;
+    public float grappleReelSpeed = 10f;
+    // how fast a taut rope brakes outward speed; the rope stretches until it is gone
+    public float grappleTension = 150f;
+
+    [Header("Respawn")]
+    // kill height for inverted gravity; must be above everything in the scene
+    public float invertedRespawnY = 200f;
 
     private const float GRAPPLE_ROPE_RATIO = 0.8f;
     private const float CROUCH_SCALE = 0.5f;
@@ -76,13 +92,19 @@ public class PlayerMov : MonoBehaviour
     private bool jumpCuttable = false;
     private float coyoteTimer = 0f;
     private float jumpBufferTimer = 0f;
+    private float slideBoostTimer = 0f;
+    private float tilt = 0f;
     private Vector3 wallNormal;
+    private Collider wall;
+    private Collider lastJumpedWall;
 
     private bool grappling = false;
     private Vector3 grappleAnchor;
     private float ropeLength;
+    private float ropeTargetLength;
 
     private Vector3 Up => gravity < 0f ? Vector3.down : Vector3.up;
+    private CollisionFlags FloorFlag => gravity < 0f ? CollisionFlags.Above : CollisionFlags.Below;
 
     void Awake()
     {
@@ -118,7 +140,7 @@ public class PlayerMov : MonoBehaviour
             crouchHeld = Input.GetKey(KeyCode.LeftControl)
         }, Time.deltaTime);
 
-        ApplyCamera();
+        ApplyCamera(Time.deltaTime);
     }
 
     public void Tick(MoveInput input, float dt)
@@ -135,7 +157,15 @@ public class PlayerMov : MonoBehaviour
         bool crouchStarted = UpdateCrouch(input.crouchHeld, up);
         bool onWall = FindWall(flat);
 
-        if (IsGrounded || onWall) airJumpReady = true;
+        // the last jumped wall gives no new jump of any kind, otherwise one wall could be climbed forever
+        bool canWallJump = onWall && wall != lastJumpedWall;
+        if (IsGrounded || canWallJump)
+        {
+            airJumpReady = true;
+            lastJumpedWall = null;
+        }
+        if (rise <= 0f) jumpCuttable = false;
+        slideBoostTimer -= dt;
         coyoteTimer = IsGrounded ? coyoteTime : coyoteTimer - dt;
         jumpBufferTimer = input.jumpPressed ? jumpBuffer : jumpBufferTimer - dt;
 
@@ -146,10 +176,11 @@ public class PlayerMov : MonoBehaviour
                 rise = jumpSpeed;
                 LeaveGround(true);
             }
-            else if (onWall)
+            else if (canWallJump)
             {
                 flat = Vector3.ProjectOnPlane(flat, wallNormal) + wallNormal * wallJumpAway;
                 rise = wallJumpUp;
+                lastJumpedWall = wall;
                 LeaveGround(false);
                 onWall = false;
             }
@@ -166,6 +197,9 @@ public class PlayerMov : MonoBehaviour
         flat = MoveFlat(flat, input, crouchStarted, dt);
         flat = Vector3.ClampMagnitude(flat, maxSpeed);
 
+        if (IsWallRunning && rise < -wallRunMaxFallSpeed)
+            rise = Mathf.MoveTowards(rise, -wallRunMaxFallSpeed, wallRunFallDecel * dt);
+
         float gravityScale = 1f;
         if (IsWallRunning && rise <= 0f) gravityScale = wallRunGravityScale;
         else if (jumpCuttable && rise > 0f && !input.jumpHeld) gravityScale = jumpCutGravityScale;
@@ -173,27 +207,38 @@ public class PlayerMov : MonoBehaviour
 
         velocity = flat + up * (rise - fall);
         if (grappling)
-            velocity = MovementMath.Rope(velocity, grappleAnchor - transform.position, ropeLength, grapplePull, dt);
+        {
+            ropeLength = Mathf.MoveTowards(ropeLength, ropeTargetLength, grappleReelSpeed * dt);
+            velocity = MovementMath.Rope(velocity, grappleAnchor - transform.position, ropeLength, grapplePull,
+                grappleTension, dt);
+        }
 
         rise = Mathf.Clamp(Vector3.Dot(velocity, up), -maxSpeed, maxSpeed);
         flat = Vector3.ClampMagnitude(Vector3.ProjectOnPlane(velocity, up), maxSpeed);
 
         // average of the speed before and after gravity: jump height does not depend on frame rate
         Vector3 motion = (flat + up * (rise + fall * 0.5f)) * dt;
-        if (IsGrounded && !grappling) motion -= up * (GROUND_STICK_SPEED * dt);
+        float stick = IsGrounded && !grappling
+            ? (GROUND_STICK_SPEED + flat.magnitude * groundStickRatio) * dt
+            : 0f;
+        motion -= up * stick;
 
         Vector3 before = transform.position;
         CollisionFlags flags = controller.Move(motion);
-        ResolveContacts(flags, flat, rise, up, (transform.position - before) / dt);
+        Vector3 moved = (transform.position - before) / dt;
+        // walked off a ledge: take the stick back, so the player does not snap down
+        if (stick > 0f && (flags & FloorFlag) == 0) controller.Move(up * stick);
+        ResolveContacts(flags, flat, rise, up, moved);
 
-        if (transform.position.y < RESPAWN_Y) Respawn();
+        if (transform.position.y < RESPAWN_Y || (gravity < 0f && transform.position.y > invertedRespawnY)) Respawn();
     }
 
     public void StartGrapple(Vector3 anchor)
     {
         grappling = true;
         grappleAnchor = anchor;
-        ropeLength = Vector3.Distance(transform.position, anchor) * GRAPPLE_ROPE_RATIO;
+        ropeLength = Vector3.Distance(transform.position, anchor);
+        ropeTargetLength = ropeLength * GRAPPLE_ROPE_RATIO;
         IsSliding = false;
         jumpCuttable = false;
     }
@@ -219,6 +264,8 @@ public class PlayerMov : MonoBehaviour
         jumpCuttable = false;
         coyoteTimer = 0f;
         jumpBufferTimer = 0f;
+        slideBoostTimer = 0f;
+        lastJumpedWall = null;
 
         controller.enabled = false;
         transform.localScale = standScale;
@@ -237,7 +284,8 @@ public class PlayerMov : MonoBehaviour
         IsSliding = false;
         coyoteTimer = 0f;
         jumpBufferTimer = 0f;
-        jumpCuttable = cuttable;
+        // on the rope the cut gravity would cancel the pull
+        jumpCuttable = cuttable && !grappling;
     }
 
     private Vector3 MoveFlat(Vector3 flat, MoveInput input, bool crouchStarted, float dt)
@@ -258,7 +306,9 @@ public class PlayerMov : MonoBehaviour
         if (crouched && (crouchStarted || justLanded) && speed > walkSpeed + SLIDE_MIN_OVERSPEED)
         {
             IsSliding = true;
-            return crouchStarted ? flat.normalized * Mathf.Max(speed, slideBoost) : flat;
+            if (!crouchStarted || slideBoostTimer > 0f || speed >= slideBoost) return flat;
+            slideBoostTimer = slideBoostCooldown;
+            return flat.normalized * slideBoost;
         }
 
         if (IsSliding && crouched)
@@ -286,7 +336,7 @@ public class PlayerMov : MonoBehaviour
 
     private void ResolveContacts(CollisionFlags flags, Vector3 flat, float rise, Vector3 up, Vector3 moved)
     {
-        CollisionFlags floor = gravity < 0f ? CollisionFlags.Above : CollisionFlags.Below;
+        CollisionFlags floor = FloorFlag;
         CollisionFlags ceiling = gravity < 0f ? CollisionFlags.Below : CollisionFlags.Above;
 
         // the controller slid along the wall: keep the speed that it could really use
@@ -332,6 +382,7 @@ public class PlayerMov : MonoBehaviour
 
             nearest = hit.distance;
             wallNormal = normal;
+            wall = hit.collider;
             found = true;
         }
         return found;
@@ -355,10 +406,19 @@ public class PlayerMov : MonoBehaviour
     private bool CanStand(Vector3 up)
     {
         float standHeight = controller.height * standScale.y;
-        float radius = WorldRadius();
-        float distance = standHeight - standHeight * CROUCH_SCALE * 0.5f - radius;
-        return !Physics.SphereCast(transform.TransformPoint(controller.center), radius, up, out _, distance,
-            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float radius = WorldRadius() / CROUCH_SCALE;
+        // the feet stay in place when the player stands up
+        Vector3 feet = transform.TransformPoint(controller.center) - up * (standHeight * CROUCH_SCALE * 0.5f);
+        float top = standHeight - radius;
+        // starts above the step height, so the floor and walkable slopes do not count
+        float bottom = Mathf.Min(controller.stepOffset + radius, top);
+
+        foreach (Collider hit in Physics.OverlapCapsule(feet + up * bottom, feet + up * top, radius,
+                     Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (!hit.transform.IsChildOf(transform)) return false;
+        }
+        return true;
     }
 
     private float WorldRadius()
@@ -379,13 +439,14 @@ public class PlayerMov : MonoBehaviour
         }
     }
 
-    private void ApplyCamera()
+    private void ApplyCamera(float dt)
     {
         if (cam == null) return;
 
         // lean away from the wall
-        float tilt = 0f;
-        if (IsWallRunning) tilt = Vector3.Dot(wallNormal, cam.right) < 0f ? cameraTilt : -cameraTilt;
+        float target = 0f;
+        if (IsWallRunning) target = Vector3.Dot(wallNormal, cam.right) < 0f ? cameraTilt : -cameraTilt;
+        tilt = Mathf.MoveTowards(tilt, target, cameraTiltSpeed * dt);
         cam.localRotation = Quaternion.Euler(m_cameraX, m_cameraYaw, tilt);
     }
 }

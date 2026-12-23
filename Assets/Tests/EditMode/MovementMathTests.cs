@@ -48,7 +48,7 @@ public class MovementMathTests
     public void Rope_RemovesOutwardKeepsTangent()
     {
         // anchor straight up, moving away (down) and sideways, past the rope length
-        Vector3 result = MovementMath.Rope(new Vector3(7f, -5f, 0f), Vector3.up * 12f, 10f, 0f, 0.1f);
+        Vector3 result = MovementMath.Rope(new Vector3(7f, -5f, 0f), Vector3.up * 12f, 10f, 0f, 1000f, 0.1f);
 
         Assert.AreEqual(7f, result.x, 0.001f);
         Assert.AreEqual(0f, result.y, 0.001f);
@@ -59,11 +59,20 @@ public class MovementMathTests
     public void Rope_InsideLengthOnlyPulls()
     {
         // moving away from the anchor with slack left: outward speed is kept
-        Vector3 result = MovementMath.Rope(new Vector3(7f, -5f, 0f), Vector3.up * 5f, 10f, 20f, 0.1f);
+        Vector3 result = MovementMath.Rope(new Vector3(7f, -5f, 0f), Vector3.up * 5f, 10f, 20f, 1000f, 0.1f);
 
         Assert.AreEqual(7f, result.x, 0.001f);
         Assert.AreEqual(-3f, result.y, 0.001f);
         Assert.AreEqual(0f, result.z, 0.001f);
+    }
+
+    [Test]
+    public void Rope_BrakesOutwardAtTensionRate()
+    {
+        Vector3 result = MovementMath.Rope(new Vector3(7f, -20f, 0f), Vector3.up * 12f, 10f, 0f, 50f, 0.1f);
+
+        Assert.AreEqual(7f, result.x, 0.001f);
+        Assert.AreEqual(-15f, result.y, 0.001f);
     }
 
     static float SpeedAfterHalfSecond(int fps)

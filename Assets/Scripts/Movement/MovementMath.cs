@@ -17,15 +17,17 @@ public static class MovementMath
         return Vector3.MoveTowards(vel, vel.normalized * targetSpeed, decel * dt);
     }
 
-    // toAnchor is the vector from the player to the anchor.
-    public static Vector3 Rope(Vector3 vel, Vector3 toAnchor, float ropeLength, float pull, float dt)
+    // toAnchor is the vector from the player to the anchor. A taut rope brakes outward speed at the
+    // tension rate instead of deleting it.
+    public static Vector3 Rope(Vector3 vel, Vector3 toAnchor, float ropeLength, float pull,
+        float tension, float dt)
     {
         Vector3 dir = toAnchor.normalized;
         vel += dir * (pull * dt);
 
         float outward = -Vector3.Dot(vel, dir);
         if (toAnchor.magnitude > ropeLength && outward > 0f)
-            vel += dir * outward;
+            vel += dir * Mathf.Min(outward, tension * dt);
 
         return vel;
     }

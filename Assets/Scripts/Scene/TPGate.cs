@@ -18,9 +18,17 @@ public class TPGate : MonoBehaviour
         if (canTP && other.CompareTag("Player"))
         {
             GameObject player = other.gameObject;
+            Grappling grapple = player.GetComponentInChildren<Grappling>();
+            if (grapple != null) grapple.Release();
+
+            // speed keeps its direction relative to the player, and a gravity door's roll is kept
+            Vector3 angles = player.transform.eulerAngles;
+            PlayerMov mov = player.GetComponent<PlayerMov>();
+            if (mov != null) mov.velocity = Quaternion.Euler(0f, exitYaw - angles.y, 0f) * mov.velocity;
+
             CharacterController controller = player.GetComponent<CharacterController>();
             controller.enabled = false;
-            player.transform.rotation = Quaternion.Euler(0f, exitYaw, 0f);
+            player.transform.rotation = Quaternion.Euler(0f, exitYaw, angles.z);
             player.transform.position = Teleport;
             controller.enabled = true;
             StartCoroutine(wait());

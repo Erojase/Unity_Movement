@@ -131,4 +131,37 @@ public class GateTimerTests
         Assert.IsFalse(gate.canTP);
         yield return null;
     }
+
+    [TestCase(0f)]
+    [TestCase(180f)]
+    public void Gate_TurnsVelocityKeepsRollAndReleasesGrapple(float roll)
+    {
+        TPGate gate = Spawn(typeof(BoxCollider)).AddComponent<TPGate>();
+        gate.Teleport = new Vector3(10f, 500f, -3f);
+        gate.exitYaw = 120f;
+
+        GameObject player = Spawn(typeof(CharacterController));
+        player.tag = "Player";
+        player.transform.position = new Vector3(100f, 500f, 0f);
+        player.transform.rotation = Quaternion.Euler(0f, 30f, roll);
+        GameObject cam = new GameObject("Cam", typeof(Camera));
+        cam.transform.SetParent(player.transform, false);
+        PlayerMov mov = player.AddComponent<PlayerMov>();
+        mov.enabled = false;
+        Grappling grapple = cam.AddComponent<Grappling>();
+
+        GameObject wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+        spawned.Add(wall);
+        wall.transform.position = player.transform.position + player.transform.forward * 10f;
+        wall.transform.localScale = Vector3.one * 4f;
+        Physics.SyncTransforms();
+        Assert.IsTrue(grapple.TryAttach());
+        mov.velocity = player.transform.forward * 20f + Vector3.up * 3f;
+
+        gate.SendMessage("OnTriggerEnter", player.GetComponent<Collider>());
+
+        Assert.Less(Quaternion.Angle(Quaternion.Euler(0f, 120f, roll), player.transform.rotation), 0.1f);
+        Assert.Less(Vector3.Distance(player.transform.forward * 20f + Vector3.up * 3f, mov.velocity), 0.01f);
+        Assert.IsFalse(cam.GetComponent<LineRenderer>().enabled, "The rope must be released");
+    }
 }

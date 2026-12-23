@@ -276,4 +276,270 @@ public class PlayerMovTests
         Assert.AreEqual(0f, FlatSpeed(), 0.001f);
         Assert.AreEqual(-20f * DT * 5, player.velocity.y, 0.01f, "Only gravity may act: the rope must be gone");
     }
+
+    // surface passes through (0, 50, 0); a positive pitch goes down towards +z
+    private void Slope(float pitch)
+    {
+        Quaternion rotation = Quaternion.Euler(pitch, 0f, 0f);
+        GameObject slope = Box(new Vector3(0f, 50f, 0f) - rotation * Vector3.up * 0.5f, new Vector3(50f, 1f, 200f), "floor");
+        slope.transform.rotation = rotation;
+        Physics.SyncTransforms();
+        player.transform.position = new Vector3(0f, 51.5f, 0f);
+    }
+
+    private void Place(Vector3 position, Vector3 velocity)
+    {
+        player.transform.position = position;
+        player.velocity = velocity;
+    }
+
+    private static readonly MoveInput JumpPress = new MoveInput { jumpPressed = true, jumpHeld = true };
+
+    [Test]
+    public void SlideBoost_HasCooldown()
+    {
+        Floor();
+        Land();
+        Ticks(30, Forward(run: true));
+        Ticks(1, Forward(run: true, crouch: true));
+        Assert.AreEqual(player.slideBoost, FlatSpeed(), 0.1f);
+
+        Ticks(5, Forward(run: true));
+        float before = FlatSpeed();
+        Ticks(1, Forward(run: true, crouch: true));
+        Assert.IsTrue(player.IsSliding);
+        Assert.AreEqual(before, FlatSpeed(), 0.1f, "No boost inside the cooldown");
+
+        Ticks(Mathf.CeilToInt(player.slideBoostCooldown / DT), Forward(run: true));
+        Ticks(1, Forward(run: true, crouch: true));
+        Assert.AreEqual(player.slideBoost, FlatSpeed(), 0.1f, "The boost must come back");
+    }
+
+    [Test]
+    public void WallJump_SameWallRefusedUntilOtherWallOrGround()
+    {
+        Box(new Vector3(1.2f, 50f, 0f), new Vector3(1f, 40f, 200f), "wall_x");
+        Box(new Vector3(-21.2f, 50f, 0f), new Vector3(1f, 40f, 200f), "wall_x");
+        Box(new Vector3(-10f, 49.5f, 0f), new Vector3(4f, 1f, 4f), "floor");
+        Vector3 first = new Vector3(0f, 50f, 0f);
+        Vector3 fall = new Vector3(0f, -3f, 20f);
+
+        Place(first, fall);
+        Ticks(1, JumpPress);
+        Assert.AreEqual(-player.wallJumpAway, player.velocity.x, 0.1f);
+
+        Place(first, fall);
+        Ticks(1, JumpPress);
+        Assert.AreEqual(0f, player.velocity.x, 0.1f, "Only the air jump is left");
+        Assert.Greater(player.velocity.y, 9f);
+
+        Place(first, fall);
+        Ticks(1, JumpPress);
+        Assert.Less(player.velocity.y, 0f, "The same wall must not refill the air jump");
+
+        // a new wall unlocks the first one
+        Place(new Vector3(-20f, 50f, 0f), fall);
+        Ticks(1);
+        Place(first, fall);
+        Ticks(1, JumpPress);
+        Assert.AreEqual(-player.wallJumpAway, player.velocity.x, 0.1f);
+
+        // so does the ground
+        Place(new Vector3(-10f, 51.2f, 0f), Vector3.zero);
+        Land();
+        Ticks(1);
+        Place(new Vector3(-10f, 60f, 0f), Vector3.zero);
+        Ticks(10); // longer than the coyote time
+        Place(first, fall);
+        Ticks(1, JumpPress);
+        Assert.AreEqual(-player.wallJumpAway, player.velocity.x, 0.1f);
+    }
+
+    [Test]
+    public void JumpDuringGrapple_KeepsNormalGravity()
+    {
+        Place(new Vector3(0f, 50f, 0f), Vector3.zero);
+        player.StartGrapple(new Vector3(0f, 80f, 0f));
+        Ticks(1, JumpPress);
+
+        float before = player.velocity.y;
+        Ticks(1);
+        Assert.AreEqual((player.grapplePull - player.gravity) * DT, player.velocity.y - before, 0.01f);
+
+        player.StopGrapple();
+        before = player.velocity.y;
+        Ticks(1);
+        Assert.AreEqual(-player.gravity * DT, player.velocity.y - before, 0.01f);
+    }
+
+    [Test]
+    public void JumpCut_EndsOnceFalling()
+    {
+        Place(new Vector3(0f, 50f, 0f), Vector3.zero);
+        Ticks(1, JumpPress);
+        Ticks(40, new MoveInput { jumpHeld = true });
+        Assert.Less(player.velocity.y, 0f);
+
+        player.velocity = Vector3.up * 20f; // thrown up by something that is not a jump
+        Ticks(1);
+        Assert.AreEqual(20f - player.gravity * DT, player.velocity.y, 0.01f);
+    }
+
+    [Test]
+    public void Uncrouch_BlockedByStandingCapsule()
+    {
+        Floor();
+        Land();
+        Vector3 standScale = player.transform.localScale;
+        MoveInput crouch = new MoveInput { crouchHeld = true };
+        Ticks(3, crouch);
+        // outside the crouched radius (0.25), inside the standing radius (0.5)
+        GameObject block = Box(new Vector3(0.9f, 1.5f, 0f), new Vector3(1f, 2f, 1f));
+
+        Ticks(3);
+        Assert.AreNotEqual(standScale, player.transform.localScale);
+
+        block.transform.position += Vector3.right * 10f;
+        Ticks(1);
+        Assert.AreEqual(standScale, player.transform.localScale);
+    }
+
+    [Test]
+    public void Uncrouch_BlockedByColliderAlreadyOverlapping()
+    {
+        Floor();
+        Land();
+        Vector3 standScale = player.transform.localScale;
+        Ticks(3, new MoveInput { crouchHeld = true });
+        Box(player.transform.position + Vector3.up * 0.6f, new Vector3(1f, 0.9f, 1f));
+
+        Ticks(1);
+        Assert.AreNotEqual(standScale, player.transform.localScale);
+    }
+
+    [Test]
+    public void Uncrouch_WorksOnSlope()
+    {
+        Slope(40f);
+        Land();
+        Vector3 standScale = player.transform.localScale;
+        Ticks(5, new MoveInput { crouchHeld = true });
+        Assert.AreNotEqual(standScale, player.transform.localScale);
+
+        Ticks(1);
+        Assert.AreEqual(standScale, player.transform.localScale);
+    }
+
+    [Test]
+    public void InvertedGravity_RespawnsAboveKillHeight()
+    {
+        player.SpawnPoint = new Vector3(5f, 60f, 5f);
+        Vector3 high = new Vector3(0f, player.invertedRespawnY + 1f, 0f);
+
+        Place(high, Vector3.zero);
+        Ticks(1);
+        Assert.Greater(player.transform.position.y, player.invertedRespawnY, "Normal gravity has no upper limit");
+
+        player.gravity = -20f;
+        Ticks(1);
+        Assert.AreEqual(player.SpawnPoint, player.transform.position);
+        Assert.AreEqual(20f, player.gravity);
+    }
+
+    [TestCase(30f)]
+    [TestCase(-30f)]
+    public void RunOnSlope_StaysGrounded(float pitch)
+    {
+        Slope(pitch);
+        Land();
+        for (int i = 0; i < 60; i++)
+        {
+            Ticks(1, Forward(run: true));
+            Assert.IsTrue(player.IsGrounded, "Lost the floor on tick " + i);
+        }
+        // the controller costs about 1 unit of speed uphill
+        Assert.AreEqual(player.runSpeed, FlatSpeed(), 1.5f);
+    }
+
+    [Test]
+    public void RunOffLedge_DoesNotSnapDown()
+    {
+        Box(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f), "floor");
+        Land();
+        float before = 0f;
+        for (int i = 0; i < 100 && player.IsGrounded; i++)
+        {
+            before = player.transform.position.y;
+            Ticks(1, Forward(run: true));
+        }
+        Assert.IsFalse(player.IsGrounded);
+        Assert.AreEqual(before, player.transform.position.y, 0.1f);
+    }
+
+    [Test]
+    public void Grapple_KeepsOutwardSpeedAtAttach()
+    {
+        Place(new Vector3(0f, 50f, 0f), new Vector3(0f, 0f, -20f));
+        player.StartGrapple(new Vector3(0f, 50f, 20f));
+
+        Ticks(1);
+        Assert.Less(player.velocity.z, -10f, "The rope must not delete the speed in one tick");
+
+        Ticks(30);
+        Assert.Greater(player.velocity.z, 0f);
+    }
+
+    [TestCase(0f, -5f)]
+    [TestCase(100f, 0f)]
+    public void Grapple_RopeStartsFullAndReelsIn(float reelSpeed, float expected)
+    {
+        player.gravity = 0f;
+        player.grapplePull = 0f;
+        player.grappleTension = 10000f;
+        player.grappleReelSpeed = reelSpeed;
+        Place(new Vector3(0f, 50f, 0f), Vector3.zero);
+        player.StartGrapple(new Vector3(0f, 50f, 20f));
+
+        // 18 from the anchor: slack at the full length of 20, taut at the reeled length of 16
+        Place(new Vector3(0f, 50f, 2f), new Vector3(0f, 0f, -5f));
+        Ticks(5);
+
+        Assert.AreEqual(expected, player.velocity.z, 0.01f);
+    }
+
+    [Test]
+    public void WallRun_DampsFallSpeed()
+    {
+        Box(new Vector3(1.2f, 50f, 0f), new Vector3(1f, 400f, 200f), "wall_x");
+        Place(new Vector3(0f, 150f, 0f), new Vector3(0f, -50f, 20f));
+
+        Ticks(1, Forward());
+        Assert.IsTrue(player.IsWallRunning);
+        Assert.Less(player.velocity.y, -45f, "The fall must not snap to the limit");
+
+        Ticks(60, Forward());
+        Assert.IsTrue(player.IsWallRunning);
+        Assert.AreEqual(-player.wallRunMaxFallSpeed, player.velocity.y, 0.5f);
+    }
+
+    [Test]
+    public void CameraTilt_MovesTowardTarget()
+    {
+        GameObject go = new GameObject("PlayerMovTest", typeof(CharacterController));
+        spawned.Add(go);
+        Transform cam = new GameObject("Cam", typeof(Camera)).transform;
+        cam.SetParent(go.transform, false);
+        player = go.AddComponent<PlayerMov>();
+        player.enabled = false;
+        Box(new Vector3(1.2f, 50f, 0f), new Vector3(1f, 40f, 200f), "wall_x");
+        Place(new Vector3(0f, 50f, 0f), new Vector3(0f, 0f, 20f));
+        Ticks(1, Forward());
+        Assert.IsTrue(player.IsWallRunning);
+
+        player.SendMessage("ApplyCamera", DT);
+        Assert.AreEqual(player.cameraTiltSpeed * DT, Mathf.Abs(Mathf.DeltaAngle(0f, cam.localEulerAngles.z)), 0.01f);
+
+        for (int i = 0; i < 50; i++) player.SendMessage("ApplyCamera", DT);
+        Assert.AreEqual(player.cameraTilt, Mathf.Abs(Mathf.DeltaAngle(0f, cam.localEulerAngles.z)), 0.01f);
+    }
 }
