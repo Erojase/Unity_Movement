@@ -12,6 +12,7 @@ public class Grappling : MonoBehaviour
     private LineRenderer lineRenderer;
     private Vector3 anchor;
     private bool attached;
+    private bool keyHeld;
 
     void Awake()
     {
@@ -41,12 +42,19 @@ public class Grappling : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        if (PauseMenu.IsOpen) return;
+
         bool aiming = Aim(out RaycastHit hit);
         End.SetActive(aiming);
         if (aiming) End.transform.position = hit.point;
 
-        if (Input.GetMouseButtonDown(1)) TryAttach();
-        if (Input.GetMouseButtonUp(1)) Release();
+        if (Settings.Down(GameAction.Grapple)) keyHeld = TryAttach();
+        // not a key-up check: the key can be released while the menu is open
+        if (keyHeld && !Settings.Held(GameAction.Grapple))
+        {
+            keyHeld = false;
+            Release();
+        }
     }
 
     void LateUpdate()
