@@ -385,21 +385,65 @@ public class PlayerMovTests
         Assert.AreEqual(20f - player.gravity * DT, player.velocity.y, 0.01f);
     }
 
-    [Test]
-    public void Uncrouch_BlockedByStandingCapsule()
+    // faces 0.4 from the player: outside the crouched radius (0.25), inside the standing radius (0.5)
+    private void CrouchBetween(params Vector3[] wallDirections)
     {
         Floor();
         Land();
+        Ticks(3, new MoveInput { crouchHeld = true });
+        foreach (Vector3 direction in wallDirections)
+            Box(direction * 0.9f + Vector3.up * 1.5f, new Vector3(1f, 3f, 1f) + (direction.x != 0f ? Vector3.forward : Vector3.right) * 4f);
+    }
+
+    [Test]
+    public void Uncrouch_NextToWall_StepsAwayAndStands()
+    {
         Vector3 standScale = player.transform.localScale;
-        MoveInput crouch = new MoveInput { crouchHeld = true };
-        Ticks(3, crouch);
-        // outside the crouched radius (0.25), inside the standing radius (0.5)
-        GameObject block = Box(new Vector3(0.9f, 1.5f, 0f), new Vector3(1f, 2f, 1f));
+        CrouchBetween(Vector3.right);
+
+        Ticks(1);
+        Assert.AreEqual(standScale, player.transform.localScale);
+        Assert.AreEqual(-0.33f, player.transform.position.x, 0.02f);
+        Assert.AreEqual(0f, player.transform.position.z, 0.02f);
+
+        Ticks(3);
+        Assert.IsTrue(player.IsGrounded);
+    }
+
+    [Test]
+    public void Uncrouch_InCorner_StepsAwayFromBothWalls()
+    {
+        Vector3 standScale = player.transform.localScale;
+        CrouchBetween(Vector3.right, Vector3.forward);
+
+        Ticks(1);
+        Assert.AreEqual(standScale, player.transform.localScale);
+        Assert.Less(player.transform.position.x, -0.1f);
+        Assert.Less(player.transform.position.z, -0.1f);
+    }
+
+    [Test]
+    public void Uncrouch_BlockedInNarrowGap()
+    {
+        Vector3 standScale = player.transform.localScale;
+        CrouchBetween(Vector3.right, Vector3.left);
+
+        Ticks(3);
+        Assert.AreNotEqual(standScale, player.transform.localScale);
+        Assert.AreEqual(0f, player.transform.position.x, 0.02f);
+    }
+
+    [Test]
+    public void Uncrouch_BlockedByCeiling()
+    {
+        Vector3 standScale = player.transform.localScale;
+        CrouchBetween();
+        GameObject ceiling = Box(new Vector3(0f, 2f, 0f), new Vector3(10f, 1f, 10f)); // underside at 1.5
 
         Ticks(3);
         Assert.AreNotEqual(standScale, player.transform.localScale);
 
-        block.transform.position += Vector3.right * 10f;
+        ceiling.transform.position += Vector3.up * 10f;
         Ticks(1);
         Assert.AreEqual(standScale, player.transform.localScale);
     }
@@ -428,6 +472,25 @@ public class PlayerMovTests
 
         Ticks(1);
         Assert.AreEqual(standScale, player.transform.localScale);
+    }
+
+    // the step away from the wall goes up or down the slope
+    [TestCase(1f)]
+    [TestCase(-1f)]
+    public void Uncrouch_NextToWallOnSlope_StaysOnFloor(float side)
+    {
+        Slope(40f);
+        Land();
+        Vector3 standScale = player.transform.localScale;
+        Ticks(5, new MoveInput { crouchHeld = true });
+        Vector3 start = player.transform.position;
+        Box(start + new Vector3(0f, 1f, side * 0.9f), new Vector3(5f, 3f, 1f));
+
+        Ticks(1);
+        Assert.AreEqual(standScale, player.transform.localScale);
+        Ticks(20);
+        Assert.IsTrue(player.IsGrounded);
+        Assert.Less(Vector3.Distance(start, player.transform.position), 1.5f);
     }
 
     [Test]

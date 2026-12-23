@@ -100,6 +100,38 @@ public class SlashTests
         Assert.That(sibling.linearVelocity.magnitude, Is.GreaterThan(1f));
     }
 
+    [UnityTest]
+    public IEnumerator Click_SwingsOnlyIfCursorWasAlreadyLocked([Values(false, true)] bool locked)
+    {
+        yield return null;
+        Vector3 pos = katana.localPosition;
+        CursorLockMode before = Cursor.lockState;
+        Cursor.lockState = locked ? CursorLockMode.Locked : CursorLockMode.None;
+        yield return null;
+        yield return null;
+        Cursor.lockState = CursorLockMode.Locked; // PlayerMov locks it on the same click
+        slash.Click();
+        Cursor.lockState = before;
+
+        katana.localPosition = Vector3.one; // only a swing puts the rest pose back
+        yield return new WaitForSeconds(0.3f);
+
+        Assert.That(Vector3.Distance(katana.localPosition, pos) < 0.001f, Is.EqualTo(locked));
+    }
+
+    [UnityTest]
+    public IEnumerator DefaultImpulse_KnocksMassOneBackAt15()
+    {
+        Rigidbody body = SpawnBody(null);
+        target = body.gameObject;
+        yield return new WaitForFixedUpdate();
+
+        slash.Swing();
+        yield return new WaitForSeconds(0.3f);
+
+        Assert.That(body.linearVelocity.magnitude, Is.EqualTo(15f).Within(0.1f));
+    }
+
     private static Rigidbody SpawnBody(Transform parent)
     {
         GameObject go = new GameObject("body");

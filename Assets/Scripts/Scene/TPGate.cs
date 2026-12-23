@@ -15,6 +15,17 @@ public class TPGate : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        TryTeleport(other);
+    }
+
+    // a player who entered during the cooldown leaves when it ends
+    private void OnTriggerStay(Collider other)
+    {
+        TryTeleport(other);
+    }
+
+    private void TryTeleport(Collider other)
+    {
         if (canTP && other.CompareTag("Player"))
         {
             GameObject player = other.gameObject;

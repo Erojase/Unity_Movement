@@ -69,6 +69,13 @@ public class PlayerMov : MonoBehaviour
     // a slide must start at least this much above walkSpeed
     private const float SLIDE_MIN_OVERSPEED = 0.5f;
 
+    // straight directions first; the diagonals are not normalized, to clear both walls of a corner
+    private static readonly Vector3[] STAND_DIRECTIONS =
+    {
+        new Vector3(1f, 0f, 0f), new Vector3(-1f, 0f, 0f), new Vector3(0f, 0f, 1f), new Vector3(0f, 0f, -1f),
+        new Vector3(1f, 0f, 1f), new Vector3(1f, 0f, -1f), new Vector3(-1f, 0f, 1f), new Vector3(-1f, 0f, -1f)
+    };
+
     [Space]
     public Vector3 velocity = Vector3.zero;
 
@@ -392,18 +399,20 @@ public class PlayerMov : MonoBehaviour
     private bool UpdateCrouch(bool held, Vector3 up)
     {
         if (held == crouched) return false;
-        if (!held && !CanStand(up)) return false;
+        Vector3 offset = Vector3.zero;
+        if (!held && !CanStand(up, out offset)) return false;
 
         crouched = held;
         // the scale changes around the center, so move the center to keep the feet in place
         float shift = controller.height * standScale.y * (1f - CROUCH_SCALE) * 0.5f;
         transform.localScale = held ? standScale * CROUCH_SCALE : standScale;
-        transform.position += up * (held ? -shift : shift);
+        transform.position += up * (held ? -shift : shift) + offset;
         Physics.SyncTransforms();
         return held;
     }
 
-    private bool CanStand(Vector3 up)
+    // offset: the small sideways step needed to stand, because a crouched player can be nearer to a wall
+    private bool CanStand(Vector3 up, out Vector3 offset)
     {
         float standHeight = controller.height * standScale.y;
         float radius = WorldRadius() / CROUCH_SCALE;
@@ -413,7 +422,21 @@ public class PlayerMov : MonoBehaviour
         // starts above the step height, so the floor and walkable slopes do not count
         float bottom = Mathf.Min(controller.stepOffset + radius, top);
 
-        foreach (Collider hit in Physics.OverlapCapsule(feet + up * bottom, feet + up * top, radius,
+        offset = Vector3.zero;
+        if (IsClear(feet + up * bottom, feet + up * top, radius)) return true;
+
+        float step = radius * (1f - CROUCH_SCALE) + controller.skinWidth;
+        foreach (Vector3 direction in STAND_DIRECTIONS)
+        {
+            offset = direction * step;
+            if (IsClear(feet + offset + up * bottom, feet + offset + up * top, radius)) return true;
+        }
+        return false;
+    }
+
+    private bool IsClear(Vector3 bottom, Vector3 top, float radius)
+    {
+        foreach (Collider hit in Physics.OverlapCapsule(bottom, top, radius,
                      Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
         {
             if (!hit.transform.IsChildOf(transform)) return false;
@@ -433,6 +456,7 @@ public class PlayerMov : MonoBehaviour
         transform.Rotate(0, Input.GetAxis("Mouse X") / 2 * sensitivity, 0);
         m_cameraX -= Input.GetAxis("Mouse Y") / 2 * sensitivity;
         m_cameraX = Mathf.Clamp(m_cameraX, -90f, 90f);
+        if (Input.GetKeyDown(KeyCode.Escape)) Cursor.lockState = CursorLockMode.None;
         if (Input.GetMouseButtonDown(0))
         {
             Cursor.lockState = CursorLockMode.Locked;

@@ -59,6 +59,24 @@ public class InverseDoorTests
     }
 
     [Test]
+    public void Door_ReleasesGrapple()
+    {
+        PlayerMov player = SpawnPlayer();
+        GameObject cam = new GameObject("Cam");
+        cam.transform.SetParent(player.transform, false);
+        Grappling grapple = cam.AddComponent<Grappling>();
+        GameObject wall = Spawn(typeof(BoxCollider));
+        wall.transform.position = player.transform.position + player.transform.forward * 10f;
+        wall.transform.localScale = Vector3.one * 4f;
+        Physics.SyncTransforms();
+        Assert.IsTrue(grapple.TryAttach());
+
+        PassThrough(InverseDoor.Iinversion.Up, player);
+
+        Assert.IsFalse(cam.GetComponent<LineRenderer>().enabled, "The rope must be released");
+    }
+
+    [Test]
     public void DownDoor_RestoresGravity()
     {
         PlayerMov player = SpawnPlayer();

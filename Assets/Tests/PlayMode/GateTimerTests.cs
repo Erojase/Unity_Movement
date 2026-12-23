@@ -132,6 +132,27 @@ public class GateTimerTests
         yield return null;
     }
 
+    [UnityTest]
+    public IEnumerator Gate_TeleportsPlayerWhoStaysThroughCooldown()
+    {
+        GameObject box = Spawn(typeof(BoxCollider));
+        box.transform.position = new Vector3(100f, 0f, 0f);
+        box.GetComponent<BoxCollider>().isTrigger = true;
+        TPGate gate = box.AddComponent<TPGate>();
+        gate.Teleport = new Vector3(10f, 5f, -3f);
+        gate.canTP = false;
+
+        GameObject player = Spawn(typeof(CharacterController));
+        player.tag = "Player";
+        player.transform.position = box.transform.position;
+        yield return new WaitForSeconds(0.1f);
+        Assert.Less(Vector3.Distance(box.transform.position, player.transform.position), 0.1f);
+
+        gate.canTP = true; // the cooldown ends
+        yield return new WaitForSeconds(0.1f);
+        Assert.Less(Vector3.Distance(gate.Teleport, player.transform.position), 0.1f);
+    }
+
     [TestCase(0f)]
     [TestCase(180f)]
     public void Gate_TurnsVelocityKeepsRollAndReleasesGrapple(float roll)

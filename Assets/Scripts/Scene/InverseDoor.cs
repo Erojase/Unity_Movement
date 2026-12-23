@@ -62,6 +62,9 @@ public class InverseDoor : MonoBehaviour
 
     private void Flip(GameObject player, Vector3 offset, float roll, float gravity)
     {
+        Grappling grapple = player.GetComponentInChildren<Grappling>();
+        if (grapple != null) grapple.Release();
+
         CharacterController controller = player.GetComponent<CharacterController>();
         bool ccWasEnabled = controller.enabled;
         controller.enabled = false;

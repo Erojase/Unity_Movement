@@ -7,12 +7,13 @@ public class Slash : MonoBehaviour
     public Transform katana;
     public float swingDuration = 0.6f;
     public float hitRadius = 1.5f;
-    public float hitImpulse = 500f;
+    public float hitImpulse = 15f;
 
     private Animator animator;
     private Vector3 originPos;
     private Quaternion originRot;
     private bool swinging;
+    private bool cursorWasLocked;
     private readonly HashSet<Rigidbody> hitBodies = new HashSet<Rigidbody>();
 
     void Start()
@@ -32,8 +33,20 @@ public class Slash : MonoBehaviour
     {
         if (Input.GetMouseButtonDown(0))
         {
-            Swing();
+            Click();
         }
+    }
+
+    void LateUpdate()
+    {
+        // for the next frame: PlayerMov can lock the cursor before or after this Update
+        cursorWasLocked = Cursor.lockState == CursorLockMode.Locked;
+    }
+
+    // A click with a free cursor only locks it.
+    public void Click()
+    {
+        if (cursorWasLocked) Swing();
     }
 
     void OnDisable()
