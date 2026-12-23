@@ -53,7 +53,6 @@ public class DBOptionsPanel : EditorWindow
 
             // Parse the JSON data into a JSONObject
             JObject json = JObject.Parse(jsonString);
-            Debug.Log(json);
 
             // Retrieve the database path from the JSONObject
             if (json.ContainsKey("URL"))
@@ -80,7 +79,7 @@ public class DBOptionsPanel : EditorWindow
     }
     private void ApplyChanges()
     {
-        Debug.Log("Database URL changed to: " + dbUrl);
+        Debug.Log("Database URL changed");
 
         JObject json = new JObject
         {
