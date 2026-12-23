@@ -78,6 +78,7 @@ public class PlayerMov : MonoBehaviour
 
     private CharacterController controller;
     private Transform cam;
+    private Camera view;
     private Timer timer;
     private Grappling grapple;
 
@@ -117,6 +118,7 @@ public class PlayerMov : MonoBehaviour
         Camera childCamera = GetComponentInChildren<Camera>();
         if (childCamera != null)
         {
+            view = childCamera;
             cam = childCamera.transform;
             m_cameraYaw = cam.localEulerAngles.y;
         }
@@ -128,16 +130,21 @@ public class PlayerMov : MonoBehaviour
     // Update is called once per frame
     void Update()
     {
+        // before the pause check, so the menu slider previews the change
+        if (view != null) view.fieldOfView = Settings.Current.fov;
+        if (PauseMenu.IsOpen) return;
+
         Rotation();
 
         Tick(new MoveInput
         {
             // raw: smoothed axes would delay stopping
-            move = new Vector2(Input.GetAxisRaw("Horizontal"), Input.GetAxisRaw("Vertical")),
-            jumpPressed = Input.GetKeyDown(KeyCode.Space),
-            jumpHeld = Input.GetKey(KeyCode.Space),
-            runHeld = Input.GetKey(KeyCode.LeftShift),
-            crouchHeld = Input.GetKey(KeyCode.LeftControl)
+            move = new Vector2(Settings.Axis(GameAction.Left, GameAction.Right),
+                Settings.Axis(GameAction.Back, GameAction.Forward)),
+            jumpPressed = Settings.Down(GameAction.Jump),
+            jumpHeld = Settings.Held(GameAction.Jump),
+            runHeld = Settings.Held(GameAction.Run),
+            crouchHeld = Settings.Held(GameAction.Crouch)
         }, Time.deltaTime);
 
         ApplyCamera(Time.deltaTime);
@@ -430,8 +437,9 @@ public class PlayerMov : MonoBehaviour
     private void Rotation()
     {
         // local Y, so the roll of a gravity door is preserved
-        transform.Rotate(0, Input.GetAxis("Mouse X") / 2 * sensitivity, 0);
-        m_cameraX -= Input.GetAxis("Mouse Y") / 2 * sensitivity;
+        float look = sensitivity * Settings.Current.sensitivity;
+        transform.Rotate(0, Input.GetAxis("Mouse X") / 2 * look, 0);
+        m_cameraX -= Input.GetAxis("Mouse Y") / 2 * look * (Settings.Current.invertY ? -1f : 1f);
         m_cameraX = Mathf.Clamp(m_cameraX, -90f, 90f);
         if (Input.GetMouseButtonDown(0))
         {
@@ -445,7 +453,7 @@ public class PlayerMov : MonoBehaviour
 
         // lean away from the wall
         float target = 0f;
-        if (IsWallRunning) target = Vector3.Dot(wallNormal, cam.right) < 0f ? cameraTilt : -cameraTilt;
+        if (IsWallRunning && Settings.Current.cameraTilt) target = Vector3.Dot(wallNormal, cam.right) < 0f ? cameraTilt : -cameraTilt;
         tilt = Mathf.MoveTowards(tilt, target, cameraTiltSpeed * dt);
         cam.localRotation = Quaternion.Euler(m_cameraX, m_cameraYaw, tilt);
     }

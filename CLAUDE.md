@@ -54,3 +54,18 @@ All feature work, bugfixes, and investigations get a Markdown file in `Documents
 ### Documentation
 
 Every PR-equivalent task (feature, bugfix, investigation) gets `Documents/YYYY-MM-DD-<slug>.md`. Minimum sections: **What**, **Why**, **Changes**, **Known limits**.
+
+## Git naming
+
+### Branches
+
+`<type>/<slug>`, for example `feat/pause-menu` or `fix/gameplay-review`.
+
+- `type`: `feat`, `fix`, `refactor`, `test`, `docs` or `chore`.
+- `slug`: lowercase kebab-case, 2 to 5 words, naming the change. No author or tool names.
+- `main` and `develop` are the only branches without a type.
+- Rename a generated branch name (such as a worktree default) before the first push.
+
+### Commits
+
+`<type>: <summary>`, with the same types, imperative mood, lowercase, no final period.
